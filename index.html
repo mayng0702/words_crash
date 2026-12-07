@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>🍬 44字消消樂</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;font-family:-apple-system,"PingFang HK","Microsoft JhengHei",sans-serif;-webkit-tap-highlight-color:transparent}
+body{background:#FFD6E8;min-height:100vh;padding:12px;padding-bottom:20px}
+.top{background:linear-gradient(135deg,#FF6B9D,#FFA07A);color:#fff;border-radius:20px;padding:14px 16px;text-align:center}
+.top h1{font-size:22px}.top p{font-size:13px;opacity:.9;margin-top:4px}
+.stats{display:flex;gap:10px;margin:12px 0}
+.stat{flex:1;background:#fff;border-radius:16px;padding:10px;text-align:center}
+.stat b{display:block;font-size:20px;color:#FF6B9D}.stat span{font-size:12px;color:#888}
+.bar{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px}
+.bar button{border:0;background:#fff;border-radius:999px;padding:10px 14px;font-weight:700;white-space:nowrap;cursor:pointer}
+.bar button.active{background:#FFD93D}
+#board{max-width:440px;margin:12px auto;background:#fff;border-radius:20px;padding:10px;display:grid;gap:6px}
+.tile{aspect-ratio:1;border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;user-select:none;font-weight:800}
+.tile small{font-size:10px;font-weight:400;opacity:.7}
+.tile.sel{outline:3px solid #FF6B9D;transform:scale(1.08)}
+.controls{display:flex;gap:10px;max-width:440px;margin:0 auto}
+.controls button{flex:1;border:0;border-radius:999px;padding:14px;font-weight:800;font-size:15px;cursor:pointer}
+#shuffleBtn{background:#fff}#newBtn{background:#FF6B9D;color:#fff}
+.msg{text-align:center;margin:10px 0;font-size:14px;color:#666;min-height:20px}
+.win{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;z-index:99;padding:20px}
+.win.show{display:flex}
+.win-box{background:#fff;border-radius:24px;padding:28px;text-align:center;max-width:360px;width:100%}
+.win-box .big{font-size:64px}
+</style>
+</head>
+<body>
+<div class="top"><h1>🍬 44字消消樂</h1><p>3 個一樣嘅字連成線就消走！44 個 Worksheet 字齊晒</p></div>
+<div class="stats">
+  <div class="stat"><span>⭐ 分數</span><b id="score">0</b></div>
+  <div class="stat"><span>🎯 目標</span><b id="target">800</b></div>
+  <div class="stat"><span>👣 步數</span><b id="moves">30</b></div>
+</div>
+<div class="bar" id="levels"></div>
+<p class="msg" id="msg">👆 㩒一個字，再㩒隔離一個字嚟換位</p>
+<div id="board"></div>
+<div class="controls">
+  <button id="shuffleBtn" onclick="shuffleBoard()">🔀 洗牌</button>
+  <button id="newBtn" onclick="startLevel()">🔄 重新開始</button>
+</div>
+<div class="win" id="win"><div class="win-box">
+  <div class="big">🎉</div><h2 id="winTitle">過關啦！</h2><p id="winText"></p><br>
+  <button onclick="nextLevel()" style="background:#FFD93D;border:0;border-radius:999px;padding:14px 28px;font-size:18px;font-weight:800;cursor:pointer">下一關 →</button>
+</div></div>
+
+<script>
+var LEVELS=[
+ {name:'🐱 1. 動物',target:800,tiles:[
+  {w:'貓',p:'maau1',c:'#FFE4B5',e:'🐱'},{w:'狗',p:'gau2',c:'#FFDAB9',e:'🐶'},
+  {w:'兔',p:'tou3',c:'#FFC0CB',e:'🐰'},{w:'豬',p:'zyu1',c:'#FFB6C1',e:'🐷'},
+  {w:'虎',p:'fu2',c:'#FFA07A',e:'🐯'},{w:'獅',p:'si1',c:'#F0E68C',e:'🦁'}]},
+ {name:'🍎 2. 生果',target:900,tiles:[
+  {w:'蘋果',p:'ping4 gwo2',c:'#FFB3B3',e:'🍎'},{w:'橙',p:'caang2',c:'#FFD580',e:'🍊'},
+  {w:'提子',p:'tai4 zi2',c:'#DDA0DD',e:'🍇'},{w:'香蕉',p:'hoeng1 ziu1',c:'#FFE66D',e:'🍌'},
+  {w:'西瓜',p:'sai1 gwaa1',c:'#98FB98',e:'🍉'},{w:'士多啤梨',p:'si6 do1',c:'#FF99CC',e:'🍓'}]},
+ {name:'🎨 3. 顏色+數字',target:800,tiles:[
+  {w:'紅色',p:'hung4 sik1',c:'#FF9999',e:'🔴'},{w:'黃色',p:'wong4 sik1',c:'#FFEB99',e:'🟡'},
+  {w:'藍色',p:'laam4 sik1',c:'#99CCFF',e:'🔵'},{w:'一',p:'jat1',c:'#E6E6FA',e:'1️⃣'},
+  {w:'二',p:'ji6',c:'#D3F8D3',e:'2️⃣'},{w:'三',p:'saam1',c:'#FFE4B5',e:'3️⃣'}]},
+ {name:'🔤 4. A-H',target:1000,tiles:[
+  {w:'A',p:'Apple',c:'#FFB3B3',e:'🍎'},{w:'B',p:'Banana',c:'#FFE66D',e:'🍌'},
+  {w:'C',p:'Cat',c:'#FFDAB9',e:'🐱'},{w:'D',p:'Dog',c:'#FFC0CB',e:'🐶'},
+  {w:'E',p:'Elephant',c:'#ADD8E6',e:'🐘'},{w:'F',p:'Fish',c:'#87CEEB',e:'🐟'},
+  {w:'G',p:'Grapes',c:'#DDA0DD',e:'🍇'},{w:'H',p:'House',c:'#F0E68C',e:'🏠'}]},
+ {name:'🔤 5. I-P',target:1000,tiles:[
+  {w:'I',p:'Ice Cream',c:'#FFF0F5',e:'🍦'},{w:'J',p:'Juice',c:'#FFD580',e:'🧃'},
+  {w:'K',p:'Kite',c:'#ADD8E6',e:'🪁'},{w:'L',p:'Lion',c:'#F0E68C',e:'🦁'},
+  {w:'M',p:'Moon',c:'#E6E6FA',e:'🌙'},{w:'N',p:'Nose',c:'#FFC0CB',e:'👃'},
+  {w:'O',p:'Orange',c:'#FFB347',e:'🍊'},{w:'P',p:'Pig',c:'#FFB6C1',e:'🐷'}]},
+ {name:'🔤 6. Q-Z',target:1200,tiles:[
+  {w:'Q',p:'Queen',c:'#FFC0CB',e:'👸'},{w:'R',p:'Rabbit',c:'#FFDAB9',e:'🐰'},
+  {w:'S',p:'Sun',c:'#FFE66D',e:'☀️'},{w:'T',p:'Tiger',c:'#FFA07A',e:'🐯'},
+  {w:'U',p:'Umbrella',c:'#ADD8E6',e:'☂️'},{w:'V',p:'Violin',c:'#DDA0DD',e:'🎻'},
+  {w:'W',p:'Watermelon',c:'#98FB98',e:'🍉'},{w:'X',p:'Box',c:'#D3D3D3',e:'📦'},
+  {w:'Y',p:'Yellow',c:'#FFEB99',e:'💛'},{w:'Z',p:'Zoo',c:'#98FB98',e:'🦓'}]},
+ {name:'🏆 7. 終極大混戰',target:1500,tiles:[
+  {w:'貓',p:'maau1',c:'#FFE4B5',e:'🐱'},{w:'狗',p:'gau2',c:'#FFDAB9',e:'🐶'},
+  {w:'蘋果',p:'ping4 gwo2',c:'#FFB3B3',e:'🍎'},{w:'橙',p:'caang2',c:'#FFD580',e:'🍊'},
+  {w:'紅色',p:'hung4 sik1',c:'#FF9999',e:'🔴'},{w:'一',p:'jat1',c:'#E6E6FA',e:'1️⃣'},
+  {w:'A',p:'Apple',c:'#FFB3B3',e:'🍎'},{w:'B',p:'Banana',c:'#FFE66D',e:'🍌'}]},
+];
+var levelIdx=0, SIZE=8, board=[], score=0, moves=30, selected=null, busy=false;
+
+function renderLevels(){
+  var h='';
+  for(var i=0;i<LEVELS.length;i++){ h+='<button class="'+(i===levelIdx?'active':'')+'" onclick="goLevel('+i+')">'+LEVELS[i].name+'</button>'; }
+  document.getElementById('levels').innerHTML=h;
+}
+function randomTile(){ return Math.floor(Math.random()*LEVELS[levelIdx].tiles.length); }
+function makeBoard(){
+  var b=[];
+  for(var attempt=0; attempt<100; attempt++){
+    b=[];
+    for(var i=0;i<SIZE*SIZE;i++) b.push(randomTile());
+    board=b;
+    if(findMatches().length===0) break;
+  }
+  return b;
+}
+function startLevel(){
+ renderLevels();
+ score=0; moves=30; selected=null; busy=false;
+ document.getElementById('target').textContent=LEVELS[levelIdx].target;
+ updateHUD();
+ document.getElementById('win').className='win';
+ document.getElementById('msg').textContent='👆 㩒一個字，再㩒隔離一個字嚟換位';
+ board=makeBoard();
+ renderBoard();
+}
+function updateHUD(){
+ document.getElementById('score').textContent=score;
+ document.getElementById('moves').textContent=moves;
+}
+function renderBoard(){
+ var b=document.getElementById('board');
+ b.style.gridTemplateColumns='repeat('+SIZE+',1fr)';
+ var h='';
+ for(var i=0;i<board.length;i++){
+   var t=LEVELS[levelIdx].tiles[board[i]];
+   var fs = t.w.length>2 ? 13 : 18;
+   h+='<div class="tile '+(selected===i?'sel':'')+'" style="background:'+t.c+'" onclick="clickTile('+i+')">'+t.e+'<span style="font-size:'+fs+'px">'+t.w+'</span><small>'+t.p+'</small></div>';
+ }
+ b.innerHTML=h;
+}
+function clickTile(i){
+ if(busy||moves<=0) return;
+ if(selected===null){ selected=i; renderBoard(); return; }
+ if(selected===i){ selected=null; renderBoard(); return; }
+ var a=selected, b=i;
+ var ax=a%SIZE, ay=Math.floor(a/SIZE), bx=b%SIZE, by=Math.floor(b/SIZE);
+ if(Math.abs(ax-bx)+Math.abs(ay-by)!==1){ selected=i; renderBoard(); return; }
+ var tmp=board[a]; board[a]=board[b]; board[b]=tmp;
+ selected=null; renderBoard();
+ var m=findMatches();
+ if(m.length===0){
+   (function(a2,b2){
+     setTimeout(function(){
+       var t2=board[a2]; board[a2]=board[b2]; board[b2]=t2;
+       renderBoard(); document.getElementById('msg').textContent='❌ 唔成 3 個，換唔到呀，再試下！';
+     },250);
+   })(a,b);
+ }else{
+   moves--; updateHUD();
+   document.getElementById('msg').textContent='🎉 消走啦！';
+   // 轉咗：唔用 async，改用 setTimeout 做下一步，計數器 combo 傳入去
+   resolveStep(1);
+ }
+}
+function findMatches(){
+ var matched={};
+ var list=[];
+ function add(idx){ if(!matched[idx]){ matched[idx]=1; list.push(idx); } }
+ for(var r=0;r<SIZE;r++){
+   var c=0;
+   while(c<SIZE-2){
+     var v=board[r*SIZE+c];
+     if(v===board[r*SIZE+c+1] && v===board[r*SIZE+c+2]){
+       var len=3; while(c+len<SIZE && board[r*SIZE+c+len]===v) len++;
+       for(var k=0;k<len;k++) add(r*SIZE+c+k);
+       c+=len;
+     } else c++;
+   }
+ }
+ for(var c2=0;c2<SIZE;c2++){
+   var r2=0;
+   while(r2<SIZE-2){
+     var v2=board[r2*SIZE+c2];
+     if(v2===board[(r2+1)*SIZE+c2] && v2===board[(r2+2)*SIZE+c2]){
+       var len2=3; while(r2+len2<SIZE && board[(r2+len2)*SIZE+c2]===v2) len2++;
+       for(var k2=0;k2<len2;k2++) add((r2+k2)*SIZE+c2);
+       r2+=len2;
+     } else r2++;
+   }
+ }
+ return list;
+}
+
+// 轉咗：唔用 async / while(true)，改用 resolveStep(combo) 自己 call 自己，最多 20 次
+function resolveStep(combo){
+ if(combo>20){ finishCheck(); return; }
+ busy=true;
+ var m=findMatches();
+ if(m.length===0){ busy=false; finishCheck(); return; }
+ var pts=m.length*20*combo;
+ if(m.length>=5) pts+=100; else if(m.length>=4) pts+=40;
+ score+=pts; updateHUD();
+ document.getElementById('msg').textContent='💥 消咗 '+m.length+' 個「'+LEVELS[levelIdx].tiles[board[m[0]]].w+'」！+'+pts+' 分 '+(combo>1?'🔥 連擊 x'+combo:'');
+ // 記低要消嘅位，350ms 後先跌落嚟
+ setTimeout(function(){
+   var next=board.slice();
+   for(var c=0;c<SIZE;c++){
+     var write=SIZE-1;
+     for(var r=SIZE-1;r>=0;r--){
+       var isMatched=false;
+       for(var q=0;q<m.length;q++){ if(m[q]===r*SIZE+c) isMatched=true; }
+       if(!isMatched){ next[write*SIZE+c]=board[r*SIZE+c]; write--; }
+     }
+     for(var rr=write;rr>=0;rr--) next[rr*SIZE+c]=randomTile();
+   }
+   board=next;
+   renderBoard();
+   // 再等 300ms，先檢查下一輪，唔會一次過做晒
+   setTimeout(function(){ resolveStep(combo+1); },300);
+ },350);
+}
+function finishCheck(){
+ busy=false;
+ if(score>=LEVELS[levelIdx].target){
+   document.getElementById('winTitle').textContent='過關啦！🎉';
+   document.getElementById('winText').textContent='你用咗 '+(30-moves)+' 步，攞到 '+score+' 分，目標係 '+LEVELS[levelIdx].target+' 分！你好叻！';
+   document.getElementById('win').className='win show';
+ }else if(moves<=0){
+   document.getElementById('winTitle').textContent='差少少！😢';
+   document.getElementById('winText').textContent='你攞到 '+score+' 分，目標係 '+LEVELS[levelIdx].target+' 分，再試一次啦！';
+   document.getElementById('win').className='win show';
+ }
+}
+function shuffleBoard(){
+ if(busy) return;
+ board=makeBoard();
+ renderBoard(); document.getElementById('msg').textContent='🔀 已經洗好牌！';
+}
+function goLevel(i){ levelIdx=i; startLevel(); }
+function nextLevel(){ levelIdx=(levelIdx+1)%LEVELS.length; startLevel(); }
+startLevel();
+</script>
+</body>
+</html>
